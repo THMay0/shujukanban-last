@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>主播数据提取工具</title>
+<link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+<style>
+:root { --primary: #6366f1; --primary-light: #818cf8; --bg: #f0f2f5; --card-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+body { background: var(--bg); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+.app-header { background: linear-gradient(135deg, var(--primary) 0%, #8b5cf6 100%); color: #fff; padding: 28px 0 24px; margin-bottom: 32px; box-shadow: 0 2px 16px rgba(99,102,241,0.3); }
+.app-header h1 { font-size: 1.6rem; font-weight: 700; margin: 0; }
+.app-header p { margin: 6px 0 0; opacity: .85; font-size: .95rem; }
+.card-section { background: #fff; border: none; border-radius: 16px; box-shadow: var(--card-shadow); padding: 24px; margin-bottom: 24px; }
+.card-section h5 { font-weight: 600; font-size: 1rem; color: #1e293b; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.card-section h5 i { color: var(--primary); }
+.form-label { font-weight: 500; color: #475569; font-size: .875rem; margin-bottom: 4px; }
+.form-control, .form-select { border-radius: 10px; border: 1.5px solid #e2e8f0; font-size: .9rem; }
+.form-control:focus, .form-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99,102,241,0.15); }
+textarea.form-control { font-size: .85rem; }
+.btn-primary { background: var(--primary); border: none; border-radius: 10px; padding: 12px 36px; font-weight: 600; font-size: 1rem; transition: all .2s; }
+.btn-primary:hover { background: var(--primary-light); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(99,102,241,0.35); }
+.btn-primary:disabled { opacity: .6; transform: none; box-shadow: none; }
+.upload-area { border: 2px dashed #d1d5db; border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; transition: all .25s; position: relative; }
+.upload-area:hover { border-color: var(--primary); background: #f8faff; }
+.upload-area.has-file { border-color: #22c55e; background: #f0fdf4; }
+.upload-area i { font-size: 1.8rem; color: #94a3b8; margin-bottom: 6px; }
+.upload-area.has-file i { color: #22c55e; }
+.upload-area .file-name { font-size: .82rem; color: #64748b; margin-top: 4px; }
+.upload-area input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.badge-indicator { display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: 24px; font-size: .9rem; font-weight: 500; cursor: pointer; transition: all .2s; border: 2px solid #e2e8f0; background: #fff; color: #475569; user-select: none; }
+.badge-indicator:hover { border-color: var(--primary-light); }
+.badge-indicator.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.growth-up { color: #dc2626; font-weight: 700; }
+.growth-down { color: #16a34a; font-weight: 700; }
+.growth-zero { color: #94a3b8; }
+.table-wrap { overflow-x: auto; }
+#loading { display: none; text-align: center; padding: 48px 0; }
+#loading .spinner-border { color: var(--primary); width: 3rem; height: 3rem; }
+#result-section { display: none; }
+#result-section .result-info { font-size: .9rem; color: #64748b; margin-bottom: 12px; }
+#result-table table { font-size: .85rem; width: 100%; border-collapse: separate; border-spacing: 0; border-radius: 12px; overflow: hidden; }
+#result-table thead th { background: #f1f5f9; color: #1e293b; font-weight: 600; padding: 10px 12px; white-space: nowrap; }
+#result-table tbody td { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; }
+#result-table tbody tr:hover { background: #f8faff; }
+.toast-container { z-index: 9999; }
+.form-switch .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
+</style>
+</head>
+<body>
+
+<div class="app-header text-center">
+  <div class="container">
+    <h1><i class="fas fa-chart-bar me-2"></i>主播数据提取工具</h1>
+    <p>上传 CSV · 纯前端处理 · 无需服务器</p>
+  </div>
+</div>
+
+<div class="container" style="max-width: 1100px;">
+
+  <!-- 文件上传 -->
+  <div class="card-section">
+    <h5><i class="fas fa-file-upload"></i>上传 CSV 文件</h5>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="upload-area" id="area_acu">
+          <i class="fas fa-users"></i>
+          <div class="fw-semibold">ACU 数据</div>
+          <div class="file-name" id="name_acu">未选择</div>
+          <input type="file" id="file_acu" accept=".csv" onchange="updateFileUI('acu',this)">
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="upload-area" id="area_pcu">
+          <i class="fas fa-signal"></i>
+          <div class="fw-semibold">PCU 数据</div>
+          <div class="file-name" id="name_pcu">未选择</div>
+          <input type="file" id="file_pcu" accept=".csv" onchange="updateFileUI('pcu',this)">
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="upload-area" id="area_views">
+          <i class="fas fa-eye"></i>
+          <div class="fw-semibold">看播数据</div>
+          <div class="file-name" id="name_views">未选择</div>
+          <input type="file" id="file_views" accept=".csv" onchange="updateFileUI('views',this)">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 选择指标 -->
+  <div class="card-section">
+    <h5><i class="fas fa-sliders-h"></i>选择指标（至少选一个）</h5>
+    <div class="d-flex flex-wrap gap-3" id="indicatorGroup">
+      <span class="badge-indicator active" data-val="ACU"><i class="fas fa-users"></i> ACU</span>
+      <span class="badge-indicator active" data-val="PCU"><i class="fas fa-signal"></i> PCU</span>
+      <span class="badge-indicator active" data-val="看播"><i class="fas fa-eye"></i> 看播</span>
+    </div>
+  </div>
+
+  <!-- 增长率 -->
+  <div class="card-section">
+    <h5><i class="fas fa-chart-line"></i>按天对比增长率 <span style="font-size:.75rem;color:#94a3b8;font-weight:400;">（红涨 <span class="growth-up">▲</span> / 绿跌 <span class="growth-down">▼</span>）</span></h5>
+    <div class="d-flex align-items-center gap-3 mb-2">
+      <div class="form-check form-switch" style="margin-bottom:0">
+        <input class="form-check-input" type="checkbox" id="growthSwitch" checked style="width:2.8rem;height:1.4rem;cursor:pointer;">
+      </div>
+      <span style="color:#475569;user-select:none;" id="growthLabel">已开启</span>
+    </div>
+    <div id="growthPairsSection">
+      <hr style="margin:.5rem 0 1rem;border-color:#e2e8f0;">
+      <label class="form-label fw-medium text-muted" style="font-size:.85rem;"><i class="fas fa-pen me-1"></i>自定义对比天数</label>
+      <div class="text-muted mb-2" style="font-size:.8rem;line-height:1.4;">
+        每行一个对比对，格式：<code>日期A-日期B</code>，例如：<code>4月1日-4月2日</code><br>
+        留空则自动按连续日期对比
+      </div>
+      <textarea class="form-control" id="growthPairsInput" rows="3" style="font-family:monospace;font-size:.85rem;" placeholder="4月1日-4月2日"></textarea>
+    </div>
+  </div>
+
+  <!-- 主播 + 日期 -->
+  <div class="row g-3">
+    <div class="col-md-7">
+      <div class="card-section">
+        <h5><i class="fas fa-user"></i>主播名单（每行一个）</h5>
+        <textarea class="form-control" id="streamersInput" rows="10" style="font-family:monospace;">小杰
+仙人浩
+王小安
+伯爵
+近远行
+幸川
+小浪
+德驰
+校长
+暴龙
+带土
+清风
+顾影
+阿陌
+初景
+小白
+小十七
+慧熙
+栗子
+加加盈
+ar桃</textarea>
+      </div>
+    </div>
+    <div class="col-md-5">
+      <div class="card-section">
+        <h5><i class="fas fa-calendar"></i>日期（每行一个）</h5>
+        <textarea class="form-control" id="datesInput" rows="10" style="font-family:monospace;">4月1日
+4月2日
+4月3日</textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- 提交 -->
+  <div class="text-center mb-4">
+    <button class="btn btn-primary btn-lg" id="submitBtn"><i class="fas fa-magic me-2"></i>开始提取</button>
+  </div>
+
+  <!-- 加载 -->
+  <div id="loading">
+    <div class="spinner-border mb-3" role="status"></div>
+    <div class="text-muted">正在处理数据，请稍候...</div>
+  </div>
+
+  <!-- 结果 -->
+  <div id="result-section" class="card-section">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0"><i class="fas fa-table"></i>提取结果</h5>
+      <div>
+        <span class="result-info me-3" id="resultInfo"></span>
+        <button class="btn btn-primary btn-sm" id="downloadBtn"><i class="fas fa-download me-1"></i>下载 CSV</button>
+      </div>
+    </div>
+    <div class="table-wrap" id="result-table"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+  <div id="errorToast" class="toast" role="alert" data-bs-delay="5000">
+    <div class="toast-header bg-danger text-white">
+      <i class="fas fa-exclamation-triangle me-2"></i>
+      <strong class="me-auto">提示</strong>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+    </div>
+    <div class="toast-body" id="toastMessage"></div>
+  </div>
+</div>
+
+<script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script>
+// ============ CSV 解析 ============
+function parseCSV(text) {
+  const lines = [];
+  let row = [], field = '', inQuote = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i], next = text[i + 1];
+    if (inQuote) {
+      if (ch === '"' && next === '"') { field += '"'; i++; }
+      else if (ch === '"') { inQuote = false; }
+      else { field += ch; }
+    } else {
+      if (ch === '"') { inQuote = true; }
+      else if (ch === ',') { row.push(field.trim()); field = ''; }
+      else if (ch === '\n' || (ch === '\r' && next === '\n')) {
+        if (ch === '\r') i++;
+        row.push(field.trim());
+        if (row.some(f => f !== '')) lines.push(row);
+        row = []; field = '';
+      } else if (ch === '\r') {
+        row.push(field.trim());
+        if (row.some(f => f !== '')) lines.push(row);
+        row = []; field = '';
+      } else { field += ch; }
+    }
+  }
+  if (field.trim() || row.length > 0) { row.push(field.trim()); if (row.some(f => f !== '')) lines.push(row); }
+  if (lines.length === 0) return { headers: [], rows: [] };
+  const headers = lines[0];
+  const rows = lines.slice(1).map(r => {
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = (r[i] || '').trim());
+    return obj;
+  });
+  return { headers, rows };
+}
+
+function csvToData(rows, nameCol, valueCols) {
+  return rows.filter(r => r[nameCol]).map(r => {
+    const o = { [nameCol]: r[nameCol].trim() };
+    valueCols.forEach(c => { o[c] = r[c]; });
+    return o;
+  });
+}
+
+function parseNum(v) {
+  if (v === '' || v === undefined || v === null) return null;
+  const s = String(v).replace(/,/g, '').trim();
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
+function calcGrowth(v1, v2) {
+  const n1 = parseNum(v1), n2 = parseNum(v2);
+  if (n1 === null || n2 === null || n1 === 0) return null;
+  return Math.round((n2 - n1) / n1 * 1000) / 10;
+}
+
+// ============ UI 更新 ============
+function updateFileUI(name, input) {
+  const area = document.getElementById('area_' + name);
+  const label = document.getElementById('name_' + name);
+  if (input.files.length > 0) {
+    area.classList.add('has-file');
+    label.textContent = input.files[0].name;
+  } else {
+    area.classList.remove('has-file');
+    label.textContent = '未选择';
+  }
+}
+
+// 指标切换
+document.getElementById('indicatorGroup').addEventListener('click', function(e) {
+  const badge = e.target.closest('.badge-indicator');
+  if (!badge) return;
+  badge.classList.toggle('active');
+});
+
+function getSelectedIndicators() {
+  return Array.from(document.querySelectorAll('.badge-indicator.active')).map(el => el.dataset.val);
+}
+
+// 增长率开关
+document.getElementById('growthSwitch').addEventListener('change', function() {
+  document.getElementById('growthPairsSection').style.display = this.checked ? 'block' : 'none';
+  document.getElementById('growthLabel').textContent = this.checked ? '已开启' : '已关闭';
+});
+
+// Toast
+function showToast(msg) {
+  document.getElementById('toastMessage').textContent = msg;
+  const t = new bootstrap.Toast(document.getElementById('errorToast'));
+  t.show();
+}
+
+// ============ 核心处理 ============
+document.getElementById('submitBtn').addEventListener('click', async function() {
+  const btn = this;
+  const loading = document.getElementById('loading');
+  const resultSection = document.getElementById('result-section');
+
+  // 验证指标
+  const indicators = getSelectedIndicators();
+  if (indicators.length === 0) { showToast('请至少选择一个指标（ACU / PCU / 看播）'); return; }
+
+  // 读取文件
+  const files = {};
+  for (const name of ['acu', 'pcu', 'views']) {
+    const inp = document.getElementById('file_' + name);
+    if (inp.files.length > 0) files[name] = inp.files[0];
+  }
+  if (Object.keys(files).length === 0) { showToast('请上传至少一个 CSV 文件'); return; }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>处理中...';
+  resultSection.style.display = 'none';
+  loading.style.display = 'block';
+
+  try {
+    // 解析 CSV
+    const parsed = {};
+    for (const [key, file] of Object.entries(files)) {
+      const text = await file.text();
+      const result = parseCSV(text);
+      if (result.headers.length === 0) { throw new Error(`${file.name} 解析失败，文件为空`); }
+      if (!result.headers.includes('主播昵称')) { throw new Error(`${file.name} 缺少"主播昵称"列`); }
+      parsed[key] = result;
+    }
+
+    // 获取主播和日期
+    const streamers = document.getElementById('streamersInput').value.split('\n').map(s => s.trim()).filter(Boolean);
+    const dates = document.getElementById('datesInput').value.split('\n').map(s => s.trim()).filter(Boolean);
+    if (streamers.length === 0) { showToast('请输入主播名单'); btn.disabled = false; btn.innerHTML = '<i class="fas fa-magic me-2"></i>开始提取'; loading.style.display = 'none'; return; }
+    if (dates.length === 0) { showToast('请输入日期'); btn.disabled = false; btn.innerHTML = '<i class="fas fa-magic me-2"></i>开始提取'; loading.style.display = 'none'; return; }
+
+    const suffixMap = { acu: 'ACU', pcu: 'PCU', views: '看播' };
+    const selectedSuffixes = indicators;
+
+    // 筛选数据
+    function filterAndRename(parsedData, suffix) {
+      if (!parsedData) return [];
+      const availableDates = dates.filter(d => parsedData.headers.includes(d));
+      if (availableDates.length === 0) return [];
+      const renameMap = {};
+      availableDates.forEach(d => { renameMap[d] = d + '_' + suffix; });
+      return parsedData.rows
+        .filter(r => streamers.includes(r['主播昵称']))
+        .map(r => {
+          const o = { '主播昵称': r['主播昵称'] };
+          availableDates.forEach(d => { o[renameMap[d]] = r[d]; });
+          return o;
+        });
+    }
+
+    const dataAcu = filterAndRename(parsed['acu'], 'ACU');
+    const dataPcu = filterAndRename(parsed['pcu'], 'PCU');
+    const dataViews = filterAndRename(parsed['views'], '看播');
+
+    // 合并（左连接）
+    const resultMap = {};
+    streamers.forEach(s => { resultMap[s] = { '主播昵称': s }; });
+
+    function mergeData(data, suffix) {
+      if (data.length === 0) return;
+      data.forEach(item => {
+        const name = item['主播昵称'];
+        if (resultMap[name]) {
+          Object.keys(item).forEach(k => {
+            if (k !== '主播昵称') resultMap[name][k] = item[k];
+          });
+        }
+      });
+    }
+    mergeData(dataAcu, 'ACU');
+    mergeData(dataPcu, 'PCU');
+    mergeData(dataViews, '看播');
+
+    // 构建结果行
+    const showGrowth = document.getElementById('growthSwitch').checked;
+    const growthPairsRaw = document.getElementById('growthPairsInput').value.trim();
+    let growthPairs = [];
+    if (showGrowth) {
+      if (growthPairsRaw) {
+        growthPairsRaw.split('\n').forEach(line => {
+          line = line.trim();
+          if (line.includes('-')) {
+            const parts = line.split('-').map(s => s.trim());
+            if (parts.length === 2 && parts[0] && parts[1]) growthPairs.push(parts);
+          }
+        });
+      } else {
+        for (let i = 0; i < dates.length - 1; i++) growthPairs.push([dates[i], dates[i+1]]);
+      }
+    }
+
+    // 收集所有需要的日期
+    const neededDates = new Set(dates);
+    growthPairs.forEach(p => { neededDates.add(p[0]); neededDates.add(p[1]); });
+
+    // 建表
+    const tableCols = ['主播昵称'];
+    for (const d of dates) {
+      if (neededDates.has(d)) {
+        selectedSuffixes.forEach(suf => {
+          tableCols.push(d + '_' + suf);
+        });
+      }
+      // 增长率列（在日期 d 的数据列后面紧跟着放）
+      growthPairs.forEach(p => {
+        if (p[0] === d) {
+          selectedSuffixes.forEach(suf => {
+            tableCols.push(p[0] + '-' + p[1] + '_' + suf + '增长率');
+          });
+        }
+      });
+    }
+
+    const growthColSet = new Set();
+    const rows = streamers.map(name => {
+      const base = resultMap[name] || { '主播昵称': name };
+      const row = {};
+      tableCols.forEach(col => {
+        if (col.endsWith('增长率')) {
+          row[col] = '';
+        } else {
+          row[col] = base[col] !== undefined ? base[col] : '';
+        }
+      });
+      // 计算增长率
+      growthPairs.forEach(p => {
+        selectedSuffixes.forEach(suf => {
+          const gc = p[0] + '-' + p[1] + '_' + suf + '增长率';
+          if (tableCols.includes(gc)) {
+            const v1 = base[p[0] + '_' + suf];
+            const v2 = base[p[1] + '_' + suf];
+            row[gc] = calcGrowth(v1, v2);
+            if (row[gc] !== null) growthColSet.add(gc);
+          }
+        });
+      });
+      return row;
+    });
+
+    // 构建 HTML
+    let html = '<table class="table table-striped table-bordered" style="font-size:.85rem;min-width:100%;margin-bottom:0">';
+    html += '<thead><tr>';
+    tableCols.forEach(c => { html += '<th>' + c.replace('→', ' → ') + '</th>'; });
+    html += '</tr></thead><tbody>';
+    rows.forEach(row => {
+      html += '<tr>';
+      tableCols.forEach(col => {
+        const val = row[col];
+        if (val === '' || val === null || val === undefined) {
+          html += '<td class="text-muted">-</td>';
+        } else if (growthColSet.has(col)) {
+          const v = parseFloat(val);
+          if (v > 0) html += '<td class="growth-up">' + v.toFixed(1) + '%</td>';
+          else if (v < 0) html += '<td class="growth-down">' + v.toFixed(1) + '%</td>';
+          else html += '<td class="growth-zero">0.0%</td>';
+        } else {
+          html += '<td>' + val + '</td>';
+        }
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+
+    // 展示
+    document.getElementById('resultInfo').textContent =
+      '共 ' + rows.length + ' 行 · ' + tableCols.length + ' 列' +
+      (growthColSet.size > 0 ? ' · 增长率 ' + growthColSet.size + ' 项' : '');
+    document.getElementById('result-table').innerHTML = html;
+    resultSection.style.display = 'block';
+    resultSection.scrollIntoView({ behavior: 'smooth' });
+
+    // 保存数据供下载
+    window._resultData = { rows, cols: tableCols };
+
+  } catch (e) {
+    showToast(e.message);
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '<i class="fas fa-magic me-2"></i>开始提取';
+  loading.style.display = 'none';
+});
+
+// ============ 下载 ============
+document.getElementById('downloadBtn').addEventListener('click', function() {
+  const data = window._resultData;
+  if (!data) { showToast('没有可下载的数据'); return; }
+  let csv = data.cols.join(',') + '\n';
+  data.rows.forEach(row => {
+    const vals = data.cols.map(c => {
+      const v = row[c];
+      if (v === null || v === undefined || v === '') return '';
+      let s = String(v);
+      // 增长率列添加百分号
+      if (c.endsWith('增长率') && !s.includes('%')) s += '%';
+      return s.includes(',') ? '"' + s + '"' : s;
+    });
+    csv += vals.join(',') + '\n';
+  });
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '主播数据提取结果.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>

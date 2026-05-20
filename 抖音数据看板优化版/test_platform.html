@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Platform Load Test</title>
+<script src="xlsx.full.min.js"></script>
+</head>
+<body>
+<h2>平台Excel加载测试</h2>
+<input type="file" id="fileInput" accept=".xlsx">
+<button onclick="test()">解析</button>
+<pre id="log" style="background:#f5f5f5;padding:12px;max-height:600px;overflow:auto"></pre>
+
+<script>
+function log(msg) { document.getElementById('log').textContent += msg + '\n'; }
+
+function test() {
+  document.getElementById('log').textContent = '';
+  var f = document.getElementById('fileInput').files[0];
+  if (!f) { log('请选择文件'); return; }
+  log('文件: ' + f.name + ' (' + f.size + ' bytes)');
+
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    log('读取完成, 开始解析...');
+    try {
+      var wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      log('工作簿加载成功');
+      log('工作表: ' + Object.keys(wb.Sheets).join(', '));
+
+      // Try to find the right sheet
+      var sheet = wb.Sheets['抖音大盘情况'];
+      if (!sheet) {
+        var names = Object.keys(wb.Sheets);
+        for (var i = 0; i < names.length; i++) {
+          if (names[i].indexOf('抖音大盘') >= 0 || names[i].indexOf('大盘情况') >= 0) {
+            sheet = wb.Sheets[names[i]];
+            log('模糊匹配到: ' + names[i]);
+            break;
+          }
+        }
+      }
+      if (!sheet) { log('ERROR: 找不到抖音大盘情况工作表!'); return; }
+
+      var rows = XLSX.utils.sheet_to_json(sheet, {header:1, raw:false});
+      log('行数: ' + rows.length);
+      log('表头(前10列): ' + JSON.stringify(rows[0].slice(0, 10)));
+
+      // Find 大盘主播贡献看播人数 column
+      var header = rows[0], valCol = -1;
+      for (var j = 0; j < header.length; j++) {
+        var h = String(header[j] || '');
+        if (h.indexOf('贡献看播人数') >= 0) { valCol = j; log('找到列['+j+']: ' + h); break; }
+      }
+      if (valCol < 0) { log('ERROR: 找不到贡献看播人数列!'); return; }
+
+      // Show first 5 data rows raw
+      log('前5行原始数据(col0=日期, col'+valCol+'=值):');
+      for (var k = 1; k <= Math.min(5, rows.length-1); k++) {
+        log('  Row '+k+': col0=' + JSON.stringify(rows[k][0]) + ' col'+valCol+'=' + JSON.stringify(rows[k][valCol]));
+      }
+      // Parse data
+      var data = {}, count = 0, skippedEmpty = 0, skippedRegex = 0;
+      for (var i = 1; i < rows.length; i++) {
+        var r = rows[i];
+        if (r.length <= valCol) { skippedEmpty++; continue; }
+        var ds = String(r[0]).trim();
+        var vs = String(r[valCol]).trim();
+        if (!ds || !vs) { skippedEmpty++; continue; }
+        var m = ds.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);  // YYYY/M/D
+        if (!m) { m = ds.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/); }  // M/D/YY
+        if (m) {
+          var y, mo, d;
+          if (m[1].length === 4) { y = m[1]; mo = m[2]; d = m[3]; }
+          else { y = '20' + m[3]; mo = m[1]; d = m[2]; }
+          var key = y + '/' + String(parseInt(mo)).padStart(2,'0') + '/' + String(parseInt(d)).padStart(2,'0');
+          var v = parseFloat(vs.replace(/,/g,''));
+          if (!isNaN(v)) { data[key] = v; count++; }
+        } else { skippedRegex++; }
+      }
+      log('解析完成: ' + count + ' 条数据, 跳过空行: ' + skippedEmpty + ', 正则不匹配: ' + skippedRegex);
+      var dates = Object.keys(data).sort();
+      if (dates.length > 0) {
+        log('日期范围: ' + dates[0] + ' ~ ' + dates[dates.length-1]);
+        log('前5条:');
+        for (var i = 0; i < Math.min(5, dates.length); i++) {
+          log('  ' + dates[i] + ' = ' + data[dates[i]]);
+        }
+        // Check for 2026/03/30
+        log('2026/03/30 存在: ' + ('2026/03/30' in data));
+        log('2026/05/17 存在: ' + ('2026/05/17' in data));
+      }
+
+    } catch(err) {
+      log('ERROR: ' + err.message + '\n' + err.stack);
+    }
+  };
+  reader.onerror = function() { log('ERROR: 文件读取失败'); };
+  reader.readAsArrayBuffer(f);
+}
+</script>
+</body>
+</html>
